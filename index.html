@@ -157,9 +157,11 @@ let S = null, skew = 0, showAll = false;
 const hours = {}, sig = {};
 const now = () => Date.now() / 1000 + skew;
 
+// The key arrives after the # and stays in this origin's storage. Cookies would go to every port on localhost.
+if (location.hash.length > 20) { localStorage.setItem('keepwarm-key', location.hash.slice(1)); history.replaceState(null, '', '/'); }
 async function api(path, body) {
   try {
-    const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Keepwarm': '1' }, body: JSON.stringify(body) } : {});
+    const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Keepwarm-Key': localStorage.getItem('keepwarm-key') || '' }, body: body && JSON.stringify(body) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || r.status);
     $('err').textContent = '';

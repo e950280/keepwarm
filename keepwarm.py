@@ -6,10 +6,9 @@ Local web page + scheduler. Python stdlib only, listens on 127.0.0.1 only.
     python3 keepwarm.py --url      print the private link that opens the page
 Unofficial. Not affiliated with Anthropic.
 """
-import argparse, glob, hmac, json, os, re, secrets, subprocess, threading, time
+import argparse, glob, hmac, json, os, re, secrets, subprocess, threading, time, urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,7 +16,6 @@ CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
 VERSIONS = os.path.expanduser("~/.local/share/claude/versions")
 STATE_FILE = os.environ.get("KEEPWARM_STATE") or os.path.join(HERE, "state.json")
 KEY_FILE = os.path.join(os.path.dirname(STATE_FILE), "secret")
-COOKIE = "keepwarm"
 NEED_KEY = "這個瀏覽器還沒有授權。在主機上執行 python3 keepwarm.py --url，打開它印出的網址"
 UUID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 PROMPT = "Keep-alive ping. Reply with exactly: OK. Do not call any tool."
@@ -206,6 +204,22 @@ def key():
 
 def same(given):
     return hmac.compare_digest((given or "").encode(), KEY.encode())
+
+
+def proof(nonce):
+    return hmac.new(KEY.encode(), b"hello:" + nonce.encode(), "sha256").hexdigest()
+
+
+def is_ours(port):
+    """Another user could hold the port: check the listener knows the key before showing a link to it."""
+    nonce = secrets.token_hex(16)
+    for _ in range(20):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/hello?nonce={nonce}", timeout=3) as r:
+                return hmac.compare_digest(str(json.load(r).get("proof")), proof(nonce))
+        except (OSError, ValueError, AttributeError):
+            time.sleep(0.25)
+    return False
 
 
 def note(sid, kind, text):
@@ -422,29 +436,15 @@ class Handler(BaseHTTPRequestHandler):
         """Only pages opened as localhost: blocks DNS rebinding."""
         return urlsplit("//" + (self.headers.get("Host") or "")).hostname in ("127.0.0.1", "localhost")
 
-    def authed(self):
-        try:
-            c = SimpleCookie(self.headers.get("Cookie") or "").get(COOKIE)
-        except CookieError:
-            return False
-        return bool(c) and same(c.value)
-
     def do_GET(self):
         url = urlsplit(self.path)
         path = url.path
         if not self.local():
             return self.send(403, {"error": "localhost only"})
-        given = parse_qs(url.query).get("key")
-        if path == "/" and given and same(given[0]):    # one visit stores the key, then drops it from the URL
-            self.send_response(303)
-            self.send_header("Set-Cookie", f"{COOKIE}={KEY}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000")
-            for k, v in (("Location", "/"), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"),
-                         ("Content-Length", "0")):
-                self.send_header(k, v)
-            return self.end_headers()
-        if not self.authed():
-            if path == "/":
-                return self.send(401, NEED_KEY.encode(), "text/plain")
+        if path == "/api/hello":                       # proves this is keepwarm without revealing the key
+            nonce = (parse_qs(url.query).get("nonce") or [""])[0]
+            return self.send(200, {"proof": proof(nonce)}) if len(nonce) >= 16 else self.send(400, {"error": "bad request"})
+        if path.startswith("/api/") and not same(self.headers.get("X-Keepwarm-Key")):
             return self.send(401, {"error": NEED_KEY})
         if path == "/api/state":
             return self.send(200, snapshot())
@@ -454,10 +454,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, {"error": "not found"})
 
     def do_POST(self):
-        # The custom header cannot be sent cross-site without a CORS preflight, which is never granted.
-        if not self.local() or self.headers.get("X-Keepwarm") != "1":
-            return self.send(403, {"error": "forbidden"})
-        if not self.authed():
+        # A custom header also stops other sites: it needs a CORS preflight, which is never granted.
+        if not self.local():
+            return self.send(403, {"error": "localhost only"})
+        if not same(self.headers.get("X-Keepwarm-Key")):
             return self.send(401, {"error": NEED_KEY})
         try:
             body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096)))
@@ -477,7 +477,9 @@ if __name__ == "__main__":
     args = ap.parse_args()
     port, KEY = args.port, key()
     if args.url:
-        print(f"http://localhost:{port}/?key={KEY}")
+        if not is_ours(port):
+            raise SystemExit(f"keepwarm is not answering on port {port}. Start it first.")
+        print(f"http://localhost:{port}/#{KEY}")      # after the #, so it is never sent or logged
         raise SystemExit
     load()
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)

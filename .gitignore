@@ -1,0 +1,4 @@
+state.json
+state.json.tmp
+.hallmark/
+__pycache__/

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>keepwarm：Claude Code 快取保溫</title>
+<meta name="description" content="註冊要保溫的 Claude Code session，並看多久回來才划算。">
+<link rel="icon" href="data:,">
+<style>
+/* Hallmark · shape: app screen · genre: editorial · theme: Ink (deal 2/3, seed local-tool-register-claude-837f·4286526b·2026-12-31·r0)
+ * nav: top bar with the service switch · signature: the 60-minute cache line on every registered row · states: loading, empty, error, full · ink: paper
+ * axes: light/grotesk-sans/chromatic-teal · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: R, tables restack as labelled blocks on a phone */
+@import url("./tokens.css");
+@import url("./base.css");
+.bar { border-bottom: 1px solid var(--color-ink); background: var(--color-paper); }
+.bar .container { display: flex; align-items: center; gap: var(--space-md); min-height: 72px; flex-wrap: wrap; padding-block: var(--space-xs); }
+.bar h1 { margin-right: auto; }
+main { display: grid; gap: var(--space-2xl); padding-block: var(--space-xl) var(--space-3xl); }
+section { min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-sm) var(--space-lg); margin-bottom: var(--space-md); }
+.head > div:first-child { margin-right: auto; }
+.sub { color: var(--color-muted); font-size: var(--text-sm); margin-top: var(--space-2xs); max-width: 65ch; }
+button, input, select { height: 36px; border-radius: var(--radius-control); border: 1px solid var(--color-rule); background: var(--color-paper-2); color: var(--color-ink); padding-inline: var(--space-sm); font-size: var(--text-sm); }
+input, select { background: var(--color-paper); border-color: var(--color-muted); }
+button { font-weight: 600; cursor: pointer; white-space: nowrap; position: relative; transition: background-color var(--dur-micro) var(--ease-out); }
+button::after { content: ""; position: absolute; inset: -4px 0; }
+button:hover { background: var(--color-paper-3); }
+button:active { transform: translateY(1px); }
+button.primary { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-paper); }
+button.primary:hover { background: var(--color-ink-2); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+label { font-size: var(--text-sm); color: var(--color-ink-2); display: inline-flex; align-items: center; gap: var(--space-xs); }
+input[type="checkbox"] { height: 18px; width: 18px; accent-color: var(--color-ink); }
+input[type="number"] { width: 84px; }
+.tag { display: inline-block; border-radius: var(--radius-pill); border: 1px solid var(--color-rule); padding: var(--space-3xs) var(--space-sm); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
+.tag.in { background: var(--color-accent-soft); border-color: var(--color-accent-soft); color: var(--color-accent-soft-ink); }
+.tag.bad { border-color: var(--color-error); color: var(--color-error); }
+table { width: 100%; border-collapse: collapse; border-top: 1px solid var(--color-ink); font-size: var(--text-sm); }
+th { text-align: left; font-weight: 400; color: var(--color-muted); white-space: nowrap; }
+th, td { padding: var(--space-sm) var(--space-md) var(--space-sm) 0; border-bottom: 1px solid var(--color-rule); vertical-align: middle; }
+th:last-child, td:last-child { padding-right: 0; }
+.r { text-align: right; font-variant-numeric: tabular-nums; }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.small { color: var(--color-muted); font-size: var(--text-xs); display: block; }
+.acts { display: flex; gap: var(--space-xs); justify-content: flex-end; }
+.life { width: 200px; }
+.life .track { position: relative; height: 8px; border-radius: var(--radius-pill); background: var(--color-paper-3); overflow: hidden; margin-bottom: var(--space-2xs); }
+.life .fill { position: absolute; inset: 0; background: var(--color-accent); transform-origin: left; transform: scaleX(var(--left, 0)); }
+.life .tick { position: absolute; top: 0; bottom: 0; left: 8.33%; border-left: 2px solid var(--color-ink); }
+.empty { border-top: 1px solid var(--color-ink); border-bottom: 1px solid var(--color-rule); padding: var(--space-lg) 0; color: var(--color-muted); }
+.error { color: var(--color-error); font-size: var(--text-sm); font-weight: 600; }
+.verdict { font-size: var(--text-lg); font-weight: 700; line-height: 1.4; margin-bottom: var(--space-sm); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-lg); font-size: var(--text-sm); color: var(--color-ink-2); margin-bottom: var(--space-xs); }
+.key { display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--c); vertical-align: middle; margin-right: var(--space-xs); }
+.chart { position: relative; touch-action: pan-y; }
+.chart svg { width: 100%; overflow: visible; }
+.chart text { font-size: 12px; fill: var(--color-muted); font-variant-numeric: tabular-nums; }
+.chart text.strong { fill: var(--color-ink); font-weight: 600; paint-order: stroke; stroke: var(--color-paper); stroke-width: 4px; }
+.tip { position: absolute; top: 0; left: 0; pointer-events: none; background: var(--color-paper); border: 1px solid var(--color-ink); border-radius: var(--radius-control); padding: var(--space-xs) var(--space-sm); font-size: var(--text-sm); z-index: var(--z-tooltip); white-space: nowrap; }
+.tip b { font-variant-numeric: tabular-nums; margin-right: var(--space-xs); }
+.tip span { color: var(--color-muted); }
+details { margin-top: var(--space-sm); font-size: var(--text-sm); }
+summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.log { list-style: none; margin: var(--space-sm) 0 0; padding: 0; }
+.log li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--space-sm); padding-block: var(--space-2xs); }
+.log time { color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.stack { display: grid; gap: var(--space-xl); }
+@media (max-width: 60rem) {
+  input, select { font-size: var(--text-md); }
+  table.restack thead { display: none; }
+  table.restack tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2xs) var(--space-md); padding-block: var(--space-sm); border-bottom: 1px solid var(--color-rule); }
+  table.restack td { border: 0; padding: 0; text-align: left; }
+  table.restack td[data-l]::before { content: attr(data-l) " "; color: var(--color-muted); }
+  table.restack td.wide { grid-column: 1 / -1; }
+  .acts { justify-content: flex-start; }
+  .life { width: 100%; }
+  .scroll { overflow-x: auto; }
+  .scroll th, .scroll td { white-space: nowrap; }
+  .scroll th:first-child, .scroll td:first-child { position: sticky; left: 0; background: var(--color-paper); }
+}
+</style>
+</head>
+<body>
+<header class="bar"><div class="container">
+  <h1>keepwarm 快取保溫</h1>
+  <span id="err" class="error" role="alert"></span>
+  <span id="svc" class="tag">讀取中</span>
+  <button id="toggle" class="primary" type="button" disabled>啟動服務</button>
+</div></header>
+
+<main class="container">
+  <section aria-labelledby="h-reg">
+    <div class="head"><div><h2 id="h-reg">已註冊的 session</h2>
+      <p class="sub" id="reg-sub">服務啟動時，每個 session 在上次請求後 55 分鐘 ping 一次。你一回來用，就重新計時。</p></div></div>
+    <div id="reg"><p class="empty">讀取中</p></div>
+    <details><summary>最近紀錄</summary><ul class="log" id="log"></ul></details>
+  </section>
+
+  <section aria-labelledby="h-pick">
+    <div class="head"><div><h2 id="h-pick">選 session 註冊</h2>
+      <p class="sub">快取已過期的也能先註冊，等你下次用過才開始保溫，不會為它重建快取。</p></div>
+      <label><input id="warm-only" name="warm-only" type="checkbox">只看快取還在的</label>
+      <label>搜尋 <input id="q" name="q" type="search" autocomplete="off"></label></div>
+    <div id="pick"><p class="empty">讀取中</p></div>
+  </section>
+
+  <section aria-labelledby="h-when">
+    <div class="head"><div><h2 id="h-when">什麼時候值得啟動</h2>
+      <p class="sub">橫軸是離開多久才回來，縱軸是這段期間加上回來第一句的總成本。</p></div>
+      <label>模型 <select id="m" name="model"></select></label>
+      <label>context <select id="c" name="context"><option value="50000">50k</option><option value="100000">100k</option><option value="150000" selected>150k</option><option value="300000">300k</option><option value="500000">500k</option></select></label>
+      <label>自動停止 <input id="cap" name="cap" type="number" min="1" max="240" inputmode="numeric"> 小時</label>
+      <label>範圍 <select id="range" name="range"><option value="48">2 天</option><option value="96">4 天</option><option value="240">10 天</option></select></label></div>
+    <p class="verdict" id="verdict" aria-live="polite"></p>
+    <div class="legend" id="lg1"></div>
+    <div class="chart" id="ch1"></div>
+    <details><summary>看數字表</summary><div class="scroll" id="tb1"></div></details>
+  </section>
+
+  <section aria-labelledby="h-model" class="stack">
+    <div>
+      <div class="head"><div><h2 id="h-model">不同模型的差別</h2>
+        <p class="sub">高於 0% 代表 ping 比較省。打平點由「重建快取的價格是讀取的幾倍」決定。</p></div></div>
+      <div class="legend" id="lg2"></div>
+      <div class="chart" id="ch2"></div>
+    </div>
+    <div class="scroll" id="tb2"></div>
+    <p class="sub">成本用 API 牌價換算。訂閱額度怎麼折算快取讀寫，官方沒有公布，請把打平點當參考。建議停止時間是用作者 12 週內約 200 次離開紀錄模擬的，你的習慣可能不同：倍率 40 和 80 的最佳點都約 19 小時，倍率 20 約 4 小時；倍率 80 在 16 到 36 小時的差距很小，所以取 24。估算假設過期後仍有 10.5% 命中，第一次 ping 多寫 4,000 tokens。</p>
+  </section>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.filter(x => x != null));
+  return e;
+}
+function s(tag, attrs, text) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  return e;
+}
+const k = n => Math.round(n / 1000) + 'k';
+const usd = v => '$' + (v === 0 ? '0' : v < 0.1 ? v.toFixed(3) : v.toFixed(2));
+const dur = sec => sec < 3600 ? Math.floor(sec / 60) + ' 分' : sec < 172800 ? (sec / 3600).toFixed(1) + ' 小時' : Math.floor(sec / 86400) + ' 天';
+const hrs = x => x < 48 ? (Number.isInteger(x) ? x : x.toFixed(1)) + ' 小時' : (x / 24).toFixed(x % 24 ? 1 : 0) + ' 天';
+let S = null, skew = 0, showAll = false;
+const hours = {}, sig = {};
+const now = () => Date.now() / 1000 + skew;
+
+async function api(path, body) {
+  try {
+    const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Keepwarm': '1' }, body: JSON.stringify(body) } : {});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    $('err').textContent = '';
+    return d;
+  } catch (e) {
+    $('err').textContent = e instanceof TypeError ? '連不到 keepwarm，請確認程式還在執行' : e.message;
+    return null;
+  }
+}
+async function load() {
+  const d = await api('/api/state');
+  if (!d) return;
+  const first = !S;
+  S = d; skew = d.now - Date.now() / 1000;
+  if (first) initCharts();
+  render();
+}
+async function send(path, body) { if (await api(path, body)) await load(); }
+
+const PHASE = {
+  warm: ['保溫中', 'in'], cold: ['等你下次使用', ''], capped: ['快到上限，不再 ping', ''],
+  stopped: ['已停止', 'bad'], short_ttl: ['快取只有 5 分鐘，不適合', 'bad'], unknown_model: ['不認得的模型，不 ping', 'bad'],
+};
+// Rebuild a region only when its data changed, so focus and typing survive the poll.
+function redraw(id, data, build) {
+  const key = JSON.stringify(data);
+  if (sig[id] === key) return;
+  sig[id] = key;
+  $(id).replaceChildren(build());
+}
+const isWarm = x => x.ttl !== '5m' && !x.compacted && now() - (x.reg ? x.reg.warm : x.start) < S.ttl;
+
+function render() {
+  $('svc').textContent = S.enabled ? '服務執行中' : '服務未啟動';
+  $('svc').className = 'tag' + (S.enabled ? ' in' : '');
+  $('toggle').disabled = false;
+  $('toggle').textContent = S.enabled ? '停止服務' : '啟動服務';
+  const reg = S.sessions.filter(x => x.reg);
+  redraw('reg', [S.enabled, reg], () => reg.length ? regTable(reg) : h('p', { class: 'empty' }, '還沒有註冊任何 session。從下面的清單選一個。'));
+  const q = $('q').value.trim().toLowerCase();
+  const rest = S.sessions.filter(x => !x.reg && (!q || (x.title + ' ' + x.cwd).toLowerCase().includes(q)) && (!$('warm-only').checked || isWarm(x)));
+  redraw('pick', [showAll, rest.map(x => [x.id, x.title, x.ctx, x.live, isWarm(x), dur(now() - x.start)])], () => pickTable(rest));
+  redraw('log', S.log, () => {
+    const f = document.createDocumentFragment();
+    const names = Object.fromEntries(S.sessions.map(x => [x.id, x.title]));
+    for (const l of S.log) f.append(h('li', {}, h('time', {}, new Date(l.t * 1000).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })), h('span', {}, (names[l.id] ? names[l.id] + '：' : '') + l.text)));
+    if (!S.log.length) f.append(h('li', {}, '還沒有紀錄'));
+    return f;
+  });
+  tick();
+}
+function regTable(rows) {
+  const body = h('tbody');
+  for (const x of rows) {
+    const r = x.reg, [label, cls] = PHASE[r.phase];
+    const paused = r.phase === 'warm' && !S.enabled;
+    const canPing = (r.phase === 'warm' || r.phase === 'capped') && !r.busy;
+    body.append(h('tr', {},
+      h('td', { class: 'wide' }, h('span', { class: 'name' }, x.title), h('span', { class: 'small' }, `${x.name}，${k(x.ctx)} context${x.live ? '，視窗開著' : ''}`)),
+      h('td', {}, h('span', { class: 'tag ' + (paused ? '' : cls) }, r.busy ? 'ping 中' : paused ? '尚未保溫，請按啟動服務' : label), r.stop ? h('span', { class: 'small' }, r.stop) : null),
+      h('td', { class: 'life', 'data-warm': r.warm, 'data-phase': r.phase }, h('div', { class: 'track' }, h('div', { class: 'fill' }), h('div', { class: 'tick' })), h('span', { class: 'small' })),
+      h('td', { 'data-l': '停止於' }, h('span', { 'data-stop': r.base + r.hours * 3600 }), h('span', { class: 'small' }, `上限 ${r.hours} 小時`)),
+      h('td', { class: 'r', 'data-l': 'ping 次數' }, String(r.pings)),
+      h('td', { class: 'r', 'data-l': '花費' }, usd(r.cost)),
+      h('td', { class: 'r', 'data-l': '已避免重建' }, usd(r.saved)),
+      h('td', { class: 'wide' }, h('div', { class: 'acts' },
+        h('button', { type: 'button', disabled: !canPing, title: canPing ? '立刻送一次，確認能命中' : '快取不在，ping 會整份重寫', onclick: () => send('/api/ping', { id: x.id }) }, '測試 ping'),
+        h('button', { type: 'button', onclick: () => send('/api/unregister', { id: x.id }) }, '取消註冊')))));
+  }
+  return h('table', { class: 'restack' }, h('thead', {}, h('tr', {}, ...['session', '狀態', '快取剩餘', '停止於'].map(t => h('th', {}, t)), ...['ping 次數', '花費', '已避免重建'].map(t => h('th', { class: 'r' }, t)), h('th', {}, h('span', { class: 'visually-hidden' }, '動作')))), body);
+}
+function pickTable(rows) {
+  if (!rows.length) return h('p', { class: 'empty' }, S.sessions.length ? '沒有符合條件的 session。清掉搜尋或取消勾選再看。' : '這台電腦上還沒有 Claude Code session。');
+  const body = h('tbody');
+  for (const x of showAll ? rows : rows.slice(0, 10)) {
+    const input = h('input', { type: 'number', name: 'hours', min: 1, max: 240, inputmode: 'numeric', value: hours[x.id] ?? x.cap ?? 4, 'aria-label': `${x.title} 的保溫上限小時`, oninput: e => { hours[x.id] = e.target.value; } });
+    body.append(h('tr', {},
+      h('td', { class: 'wide' }, h('span', { class: 'name' }, x.title), h('span', { class: 'small' }, x.cwd || '')),
+      h('td', {}, x.name), h('td', { class: 'r', 'data-l': 'context' }, k(x.ctx)),
+      h('td', { 'data-l': '上次使用' }, dur(now() - x.start) + '前'),
+      h('td', {}, h('span', { class: 'tag' + (isWarm(x) ? ' in' : '') }, isWarm(x) ? '快取還在' : x.ttl === '5m' ? '只有 5 分鐘快取' : '已過期')),
+      h('td', { class: 'wide' }, h('div', { class: 'acts' }, h('label', {}, input, '小時'),
+        h('button', { type: 'button', disabled: !x.cap, onclick: () => { if (input.reportValidity()) send('/api/register', { id: x.id, hours: Number(input.value) }); } }, '註冊')))));
+  }
+  const f = document.createDocumentFragment();
+  f.append(h('table', { class: 'restack' }, h('thead', {}, h('tr', {}, h('th', {}, 'session'), h('th', {}, '模型'), h('th', { class: 'r' }, 'context'), h('th', {}, '上次使用'), h('th', {}, '快取'), h('th', { class: 'r' }, '最多保溫多久'))), body));
+  if (rows.length > 10) f.append(h('p', { class: 'sub' }, h('button', { type: 'button', onclick: () => { showAll = !showAll; render(); } }, showAll ? '只看前 10 個' : `顯示全部 ${rows.length} 個`)));
+  return f;
+}
+function tick() {
+  if (!S) return;
+  for (const td of document.querySelectorAll('.life')) {
+    const left = Math.max(0, S.ttl - (now() - Number(td.dataset.warm)));
+    const alive = left > 0 && !['cold', 'stopped', 'short_ttl'].includes(td.dataset.phase);
+    td.querySelector('.fill').style.setProperty('--left', alive ? left / S.ttl : 0);
+    const next = left - (S.ttl - S.ping_at);
+    td.querySelector('.small').textContent = !alive ? '快取已過期' : `剩 ${Math.ceil(left / 60)} 分` + (S.enabled && td.dataset.phase === 'warm' ? `，${Math.max(0, Math.ceil(next / 60))} 分後 ping` : '');
+  }
+  for (const e of document.querySelectorAll('[data-stop]')) {
+    const left = Number(e.dataset.stop) - now();
+    e.textContent = left > 0 ? dur(left) + '後' : '已到上限';
+  }
+}
+
+/* ---- cost model ---- */
+const price = (m, ctx) => m.id === 'claude-haiku-5-5' && ctx <= 100000 ? [0.01, 0.2] : [m.read, m.write];
+function none(m, C, hr) { const [r, w] = price(m, C); return (hr <= 1 ? C * r : C * (S.cold_hit * r + (1 - S.cold_hit) * w)) / 1e6; }
+function keep(m, C, hr, cap = Infinity) {
+  const [r, w] = price(m, C), I = S.ping_at / 3600;
+  const n = Math.min(Math.floor(hr / I + 1e-9), Math.floor(cap / I + 1e-9));
+  const pings = n * C * r + (n ? S.first_tail * w : 0);
+  return pings / 1e6 + (hr <= n * I + 1 ? C * r / 1e6 : none(m, C, hr));
+}
+function even(m, C) { for (let x = 1.05; x < 400; x += 0.05) if (keep(m, C, x) > none(m, C, x)) return x; return Infinity; }
+
+/* ---- line chart ---- */
+function chart(host, o) {
+  const W = Math.max(300, host.clientWidth), H = 340, L = 52, R = o.right, T = 16, B = 34;
+  const X = x => L + x / o.xmax * (W - L - R), Y = y => T + (o.ymax - y) / (o.ymax - o.ymin) * (H - T - B);
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', tabindex: 0, 'aria-label': o.label });
+  const id = host.id + '-clip', clip = s('clipPath', { id });
+  clip.append(s('rect', { x: L, y: T - 2, width: W - L - R, height: H - T - B + 4 })); svg.append(clip);
+  for (const y of o.yticks) svg.append(s('line', { x1: L, x2: W - R, y1: Y(y), y2: Y(y), stroke: 'var(--color-rule)' }), s('text', { x: L - 8, y: Y(y) + 4, 'text-anchor': 'end' }, o.yf(y)));
+  for (const x of o.xticks) svg.append(s('text', { x: X(x), y: H - 12, 'text-anchor': 'middle' }, hrs(x)));
+  for (const v of o.vlines || []) if (v.x < o.xmax) {
+    svg.append(s('line', { x1: X(v.x), x2: X(v.x), y1: T, y2: H - B, stroke: 'var(--color-muted)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+    const end = X(v.x) > W * 0.6;
+    svg.append(s('text', { class: 'strong', x: X(v.x) + (end ? -8 : 8), y: T + 12, 'text-anchor': end ? 'end' : 'start' }, v.text));
+  }
+  const N = 480, xs = Array.from({ length: N + 1 }, (_, i) => i / N * o.xmax);
+  for (const l of o.lines) svg.append(s('path', { d: xs.filter(x => x >= (o.from || 0)).map((x, i) => (i ? 'L' : 'M') + X(x).toFixed(1) + ' ' + Y(l.f(x)).toFixed(1)).join(''), fill: 'none', stroke: l.color, 'stroke-width': l.wide ? 6 : 2, 'stroke-linejoin': 'round', 'clip-path': `url(#${id})` }));
+  if (o.ends) {
+    const ls = o.lines.map(l => ({ l, y: Y(l.f(o.xmax)) })).sort((a, b) => a.y - b.y);
+    ls.forEach((e, i) => { e.t = i ? Math.max(e.y, ls[i - 1].t + 16) : e.y; });
+    const over = ls[ls.length - 1].t - (H - B); if (over > 0) ls.forEach(e => { e.t -= over; });
+    for (const e of ls) svg.append(s('line', { x1: W - R, y1: e.y, x2: W - R + 10, y2: e.t, stroke: e.l.color }), s('text', { class: 'strong', x: W - R + 14, y: e.t + 4 }, o.yf(e.l.f(o.xmax))));
+  }
+  for (const d of o.dots || []) if (d.x < o.xmax) svg.append(s('circle', { cx: X(d.x), cy: Y(d.y), r: 5, fill: d.color, stroke: 'var(--color-paper)', 'stroke-width': 2 }), s('text', { class: 'strong', x: X(d.x) + (d.left ? -8 : 8), y: Y(d.y) + (d.left ? 20 : -10), 'text-anchor': d.left ? 'end' : 'start' }, d.text));
+  const cross = s('line', { y1: T, y2: H - B, stroke: 'var(--color-ink)', visibility: 'hidden' }); svg.append(cross);
+  const tip = h('div', { class: 'tip', hidden: true });
+  let at = o.xmax / 4;
+  function show(x) {
+    at = Math.min(o.xmax, Math.max(0, Math.round(x * 2) / 2));
+    cross.setAttribute('x1', X(at)); cross.setAttribute('x2', X(at)); cross.setAttribute('visibility', 'visible');
+    tip.replaceChildren(h('div', {}, h('span', {}, '離開 ' + hrs(at))), ...o.lines.map(l => { const i = h('i', { class: 'key' }); i.style.setProperty('--c', l.color); return h('div', {}, i, h('b', {}, o.yf(l.f(at))), h('span', {}, l.name)); }));
+    tip.hidden = false;
+    const w = tip.offsetWidth, left = X(at) + 12 + w > W ? X(at) - 12 - w : X(at) + 12;
+    tip.style.transform = `translate(${Math.max(0, left)}px, ${T + 24}px)`;
+  }
+  const hide = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
+  svg.addEventListener('pointermove', e => { const b = svg.getBoundingClientRect(); show((e.clientX - b.left - L) / (W - L - R) * o.xmax); });
+  svg.addEventListener('pointerleave', hide); svg.addEventListener('blur', hide);
+  svg.addEventListener('focus', () => { if (svg.matches(':focus-visible')) show(at); });
+  svg.addEventListener('keydown', e => { const d = { ArrowLeft: -0.5, ArrowRight: 0.5 }[e.key]; if (d) { e.preventDefault(); show(at + d); } });
+  host.replaceChildren(svg, tip);
+}
+const legend = (el, lines) => el.replaceChildren(...lines.map(l => { const i = h('i', { class: 'key' }); i.style.setProperty('--c', l.color); return h('span', {}, i, l.name); }));
+function nice(max) { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 2.5, 5, 10].map(x => x * p).find(st => max / st <= 5) || p; }
+
+const GROUPS = [
+  { name: '80 倍：Fable 5.1、5.2', short: 'Fable 5.x', id: 'claude-fable-5-2', color: 'var(--ratio-80)' },
+  { name: '40 倍：Opus、Sonnet 5.5、5.6', short: 'Opus／Sonnet 5.5+', id: 'claude-opus-5-6', color: 'var(--ratio-40)' },
+  { name: '20 倍：Opus 5、4.8、Sonnet 5、Haiku 5.5', short: '較舊模型與 Haiku', id: 'claude-opus-5', color: 'var(--ratio-20)' },
+];
+function initCharts() {
+  for (const m of S.models) $('m').append(h('option', { value: m.id }, m.name));
+  $('cap').value = S.models[0].cap;
+  $('m').addEventListener('change', () => { $('cap').value = S.models.find(m => m.id === $('m').value).cap; draw(); });
+  for (const i of ['c', 'cap', 'range']) $(i).addEventListener('input', draw);
+  let w = 0; new ResizeObserver(() => { if ($('ch1').clientWidth !== w) { w = $('ch1').clientWidth; draw(); } }).observe($('ch1'));
+}
+function draw() {
+  const m = S.models.find(x => x.id === $('m').value), C = Number($('c').value), xmax = Number($('range').value), cap = Math.max(1, Number($('cap').value) || 1);
+  const be = even(m, C), narrow = $('ch1').clientWidth < 600;
+  const lines = [
+    { name: `ping 到 ${cap} 小時自動停`, color: 'var(--series-cap)', wide: true, f: x => keep(m, C, x, cap) },
+    { name: '一直 ping', color: 'var(--series-keep)', f: x => keep(m, C, x) },
+    { name: '不 ping', color: 'var(--series-none)', f: x => none(m, C, x) },
+  ];
+  const top = Math.max(...lines.flatMap(l => [l.f(xmax), l.f(1.5), l.f(Math.min(xmax, cap + 2))])), st = nice(top), ymax = Math.ceil(top / st + 0.05) * st;
+  const steps = { 48: 6, 96: 12, 240: 24 }[xmax] * (narrow ? 2 : 1);
+  $('verdict').textContent = `離開 1 到 ${Math.round(be)} 小時內會回來，就值得保溫。超過 ${Math.round(be)} 小時，不 ping 比較省。設 ${cap} 小時自動停，猜錯時最多多花 ${usd(keep(m, C, 1000, cap) - none(m, C, 1000))}。`;
+  legend($('lg1'), lines);
+  chart($('ch1'), { xmax, ymin: 0, ymax, right: 60, lines, ends: true, yf: usd, label: '離開時間與總成本的折線圖',
+    yticks: Array.from({ length: Math.round(ymax / st) + 1 }, (_, i) => i * st), xticks: Array.from({ length: Math.floor(xmax / steps) + 1 }, (_, i) => i * steps),
+    vlines: [{ x: be, text: `打平 ${be.toFixed(0)} 小時` }] });
+  const pts = [1.05, 2, 4, 8, 12, 18, 24, 31, 48, 72, 120, 240];
+  $('tb1').replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, '離開多久'), ...lines.map(l => h('th', { class: 'r' }, l.name)))), h('tbody', {}, ...pts.map(x => h('tr', {}, h('td', {}, x === 1.05 ? '1 小時 3 分' : hrs(x)), ...lines.map(l => h('td', { class: 'r' }, usd(l.f(x)))))))));
+
+  const gl = GROUPS.map(g => { const gm = S.models.find(x => x.id === g.id); return { ...g, m: gm, be: even(gm, C), f: x => 100 * (1 - keep(gm, C, x) / none(gm, C, x)) }; });
+  legend($('lg2'), gl);
+  chart($('ch2'), { from: 1.05, xmax: 96, ymin: -100, ymax: 100, right: narrow ? 12 : 60, lines: gl, yf: v => Math.round(v) + '%', label: '不同模型離開時間與節省比例的折線圖',
+    yticks: [-100, -50, 0, 50, 100], xticks: narrow ? [0, 24, 48, 72, 96] : [0, 12, 24, 36, 48, 60, 72, 84, 96], dots: gl.map(g => ({ x: g.be, y: 0, left: g === gl[2] && !narrow, color: g.color, text: (narrow ? '' : g.short + ' ') + g.be.toFixed(0) + ' 小時' })) });
+  $('tb2').replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, '模型'), ...['讀取 $/MTok', '寫入 $/MTok', '倍率', `重建一次（${k(C)}）`, '每次 ping', '打平', '建議停止'].map(t => h('th', { class: 'r' }, t)))), h('tbody', {}, ...S.models.map(x => {
+    const [r, w] = price(x, C);
+    return h('tr', {}, h('td', { class: 'name' }, x.name), ...['$' + r, '$' + w, Math.round(w / r) + ' 倍', usd(none(x, C, 2)), usd(C * r / 1e6), even(x, C).toFixed(0) + ' 小時', x.cap + ' 小時'].map(t => h('td', { class: 'r' }, t)));
+  }))));
+}
+$('toggle').addEventListener('click', () => send('/api/service', { enabled: !S.enabled }));
+$('q').addEventListener('input', () => S && render());
+$('warm-only').addEventListener('change', () => S && render());
+load(); setInterval(load, 5000); setInterval(tick, 1000);
+</script>
+</body>
+</html>

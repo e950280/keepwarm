@@ -45,7 +45,7 @@ reply(subtype="error_max_turns", is_error=True, usage=dict(cache_read_input_toke
 K.ping(SID); assert "工具" in R()["stop"] and ph() == "stopped"
 turn(time.time(), 100_000, 500); assert ph() == "warm"
 open(fake, "w").write(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > {tmp}/args\necho '{{}}'\n"); K.ping(SID)
-args = open(tmp + "/args").read().split("\n"); assert K.NO_TOOLS in args and args[args.index("--permission-mode") + 1] == "dontAsk"
+args = open(tmp + "/args").read().split("\n"); assert K.NO_TOOLS in args and json.loads(K.NO_TOOLS)["disableAllHooks"] is False and args[args.index("--permission-mode") + 1] == "dontAsk"
 # hour cap, expiry, 5-minute cache, compaction
 turn(time.time() + .5, 100_000, 500); assert ph() == "warm"
 R()["hours"] = 0.5; assert ph() == "capped"

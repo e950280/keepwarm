@@ -52,7 +52,7 @@ python3 keepwarm.py --url    # 另開終端機，印出開啟頁面用的私人�
 - **每次 ping 都會用掉你的用量。** 官方沒有公布訂閱額度怎麼折算快取讀寫，上表不能直接當成省下的額度。
 - 價格寫在 `keepwarm.py` 的 `MODELS`，日期是 2026-12。價格改了或有新模型時要自己更新；不認得的模型不會 ping。
 - 它讀取 `~/.claude` 裡的對話紀錄，這是 Claude Code 的內部格式，改版後可能失效。
-- ping 是一次真正的 `claude -p`，你設定的 hooks 和 MCP server 可能會跟著啟動。ping 期間所有工具都會被擋下；模型如果想用工具，那個 session 會停止保溫。
+- ping 是一次真正的 `claude -p`，你設定的 hooks 和 MCP server 可能會跟著啟動。ping 期間所有工具都會被擋下；模型如果想用工具，那個 session 會停止保溫。例外：公司統一管理的設定（managed settings）如果停用了 hooks，這道阻擋會失效，只剩權限設定把關。
 - 請自行確認用法符合 Anthropic 的條款。訂閱方案的額度以一般個人使用為前提。
 
 ## 測試

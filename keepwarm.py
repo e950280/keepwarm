@@ -21,7 +21,8 @@ UUID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 PROMPT = "Keep-alive ping. Reply with exactly: OK. Do not call any tool."
 # A resumed session may hold text that asks for tool calls, and nobody is watching a ping. Block every
 # tool with a hook: unlike removing tools, that leaves the tool list, and so the cached prefix, unchanged.
-NO_TOOLS = json.dumps({"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
+# disableAllHooks is pinned because a project may set it, which would switch the block off.
+NO_TOOLS = json.dumps({"disableAllHooks": False, "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
     {"type": "command", "command": "echo 'keepwarm: tools are blocked during a ping' >&2; exit 2"}]}]}})
 
 TTL = 3600            # one-hour cache, counted from the START of a request
@@ -313,7 +314,7 @@ def ping(sid):
                 if pr:                                # output price = 5x input = 2.5x the 1h write price
                     r["cost"] += (read * pr[0] + write * pr[1] + (u.get("output_tokens") or 0) * pr[1] * 2.5) / 1e6
             if tool:                                  # the only way to need a second turn is a tool call
-                r["stop"] = "模型在 ping 時想使用工具，已擋下並停止"
+                r["stop"] = "模型在 ping 時想使用工具，已停止保溫"
                 note(sid, "warn", r["stop"])
             elif error and not read:
                 r["fails"] += 1

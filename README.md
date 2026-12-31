@@ -2,7 +2,7 @@
 
 讓你選定的 Claude Code session 保持在 prompt cache 裡，離開幾小時再回來，不必整份重寫快取。
 
-*A small local web page that keeps the prompt cache of chosen Claude Code sessions warm while you are away. The UI is in Traditional Chinese. Unofficial, not affiliated with Anthropic.*
+*A small local web page that keeps the prompt cache of chosen Claude Code sessions warm while you are away. The UI is in Traditional Chinese and English (switch at the top left). Unofficial, not affiliated with Anthropic.*
 
 ![註冊清單與折線圖（示範資料）](docs/screenshot.png)
 

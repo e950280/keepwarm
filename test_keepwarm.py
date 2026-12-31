@@ -38,11 +38,11 @@ K.ping(SID); assert R()["stop"] and ph() == "stopped"
 turn(time.time() - 1, 100_000, 500); assert ph() == "warm" and R()["since"] == 0
 reply(is_error=True, result="usage limit reached")
 for k in range(3): K.ping(SID)
-assert R()["stop"] and "usage limit" in R()["stop"]
+assert R()["stop"]["code"] == "failed3" and "usage limit" in R()["stop"]["args"]["error"]
 # a tool call during a ping stops the session, and every ping carries the block
 turn(time.time() - .5, 100_000, 500); assert ph() == "warm"
 reply(subtype="error_max_turns", is_error=True, usage=dict(cache_read_input_tokens=100_502, output_tokens=40))
-K.ping(SID); assert "工具" in R()["stop"] and ph() == "stopped"
+K.ping(SID); assert R()["stop"]["code"] == "tool" and ph() == "stopped"
 turn(time.time(), 100_000, 500); assert ph() == "warm"
 open(fake, "w").write(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > {tmp}/args\necho '{{}}'\n"); K.ping(SID)
 args = open(tmp + "/args").read().split("\n"); assert K.NO_TOOLS in args and json.loads(K.NO_TOOLS)["disableAllHooks"] is False and args[args.index("--permission-mode") + 1] == "dontAsk"
@@ -79,4 +79,13 @@ assert http("/api/service", on, X_Keepwarm_Key=K.KEY)[0] == 200 and K.state["ena
 assert K.is_ours(web.server_port)
 port = web.server_port; relay = json.dumps(dict(proof=K.proof("n" * 32, port + 1))); assert K.proof("n" * 32, port) not in relay
 K.Handler.do_GET = lambda self: self.send(200, {"proof": "0" * 64}); assert not K.is_ours(web.server_port)
+# every message code the server can send has wording in each language of the page
+import re
+page, server = open(K.HERE + "/index.html").read(), open(K.HERE + "/keepwarm.py").read()
+blocks = dict(re.findall(r"^  (zh|en): \{(.*?)^  \},", page, re.S | re.M)); assert set(blocks) == {"zh", "en"}
+names = {k: set(re.findall(r"^    (\w+):", v, re.M)) for k, v in blocks.items()}
+assert names["zh"] == names["en"], names["zh"] ^ names["en"]
+used = set(re.findall(r'note\([^,]+, "\w+", "(\w+)"', server)) | set(re.findall(r'"error": "(\w+)"', server)) | set(re.findall(r'code="(\w+)"', server)) | {"service_on", "service_off"}
+assert used <= names["en"], used - names["en"]
+wanted = set(re.findall(r'data-t="(\w+)"', page)) | set(re.findall(r"\bt\('(\w+)'", page)); assert wanted <= names["en"], wanted - names["en"]
 print("ok")

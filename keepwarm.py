@@ -16,7 +16,6 @@ CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
 VERSIONS = os.path.expanduser("~/.local/share/claude/versions")
 STATE_FILE = os.environ.get("KEEPWARM_STATE") or os.path.join(HERE, "state.json")
 KEY_FILE = os.path.join(os.path.dirname(STATE_FILE), "secret")
-NEED_KEY = "這個瀏覽器還沒有授權。在主機上執行 python3 keepwarm.py --url，打開它印出的網址"
 UUID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 PROMPT = "Keep-alive ping. Reply with exactly: OK. Do not call any tool."
 # A resumed session may hold text that asks for tool calls, and nobody is watching a ping. Block every
@@ -224,8 +223,9 @@ def is_ours(port):
     return False
 
 
-def note(sid, kind, text):
-    state["log"] = ([dict(t=time.time(), id=sid, kind=kind, text=text)] + state["log"])[:200]
+def note(sid, kind, code, **args):
+    """Messages are stored as codes; the page has the wording in each language."""
+    state["log"] = ([dict(t=time.time(), id=sid, kind=kind, code=code, args=args)] + state["log"])[:200]
 
 
 def refresh(sid, info):
@@ -241,9 +241,9 @@ def refresh(sid, info):
             if first["cr"] >= HIT_OK * r["ctx"]:
                 if p:
                     r["saved"] += r["ctx"] * (1 - COLD_HIT) * (p[1] - p[0]) / 1e6
-                note(sid, "ok", f"你回來了，快取還在（離開 {(first['start'] - old) / 3600:.1f} 小時）")
+                note(sid, "ok", "back_warm", hours=round((first["start"] - old) / 3600, 1))
             else:
-                note(sid, "warn", "你回來了，但這次沒有命中快取")
+                note(sid, "warn", "back_cold")
     r.update(warm=info["start"], since=0, fails=0, stop=None, ctx=info["ctx"])
     save()
     return r
@@ -298,7 +298,7 @@ def ping(sid):
             if d.get("is_error") and not tool:
                 error = str(d.get("result") or d.get("subtype"))[:200]
         except subprocess.TimeoutExpired:
-            error = "180 秒沒有回應"
+            error = "timeout: 180 s"
         except (OSError, ValueError) as e:
             error = f"{type(e).__name__}: {e}"[:200]
         read, write = u.get("cache_read_input_tokens") or 0, u.get("cache_creation_input_tokens") or 0
@@ -315,19 +315,19 @@ def ping(sid):
                 if pr:                                # output price = 5x input = 2.5x the 1h write price
                     r["cost"] += (read * pr[0] + write * pr[1] + (u.get("output_tokens") or 0) * pr[1] * 2.5) / 1e6
             if tool:                                  # the only way to need a second turn is a tool call
-                r["stop"] = "模型在 ping 時想使用工具，已停止保溫"
-                note(sid, "warn", r["stop"])
+                r["stop"] = dict(code="tool")
+                note(sid, "warn", "tool")
             elif error and not read:
                 r["fails"] += 1
-                note(sid, "warn", f"ping 失敗：{error}")
+                note(sid, "warn", "ping_failed", error=error)
                 if r["fails"] >= 3:
-                    r["stop"] = "連續失敗 3 次：" + error
+                    r["stop"] = dict(code="failed3", args=dict(error=error))
             elif read < HIT_OK * info["ctx"]:
-                r["stop"] = f"只命中 {read:,} / {info['ctx']:,} tokens，已停止以免每次重寫"
-                note(sid, "warn", r["stop"])
+                r["stop"] = dict(code="miss", args=dict(read=read, ctx=info["ctx"]))
+                note(sid, "warn", "miss", read=read, ctx=info["ctx"])
             else:
                 r.update(warm=started, fails=0)
-                note(sid, "ok", f"命中 {read:,}，寫入 {write:,} tokens")
+                note(sid, "ok", "hit", read=read, write=write)
             save()
     finally:
         with lock:
@@ -387,14 +387,14 @@ def act(path, body):
     if path == "/api/service":
         with lock:
             state["enabled"] = bool(body.get("enabled"))
-            note(None, "ok", "服務已啟動" if state["enabled"] else "服務已停止")
+            note(None, "ok", "service_on" if state["enabled"] else "service_off")
             save()
         return 200, {}
     info = find(sid)
     if path == "/api/register":
         hours = body.get("hours")
         if not info or isinstance(hours, bool) or not isinstance(hours, (int, float)) or not 1 <= hours <= 240:
-            return 400, {"error": "找不到這個 session，或時數不在 1 到 240 之間"}
+            return 400, {"error": "bad_register"}
         with lock:
             r = state["sessions"].get(sid)
             if r:
@@ -407,14 +407,14 @@ def act(path, body):
         return 200, {}
     with lock:
         if sid not in state["sessions"]:
-            return 404, {"error": "這個 session 沒有註冊"}
+            return 404, {"error": "not_registered"}
         if path == "/api/unregister":
             del state["sessions"][sid]
             save()
             return 200, {}
         if path == "/api/ping":
             if not info or phase(state["sessions"][sid], info, time.time()) not in ("warm", "capped"):
-                return 409, {"error": "快取已經過期，現在 ping 會整份重寫"}
+                return 409, {"error": "cache_gone"}
             threading.Thread(target=ping, args=(sid,), daemon=True).start()
             return 200, {}
     return 404, {"error": "not found"}
@@ -447,7 +447,7 @@ class Handler(BaseHTTPRequestHandler):
             nonce = (parse_qs(url.query).get("nonce") or [""])[0]
             return self.send(200, {"proof": proof(nonce, self.server.server_port)}) if len(nonce) >= 16 else self.send(400, {"error": "bad request"})
         if path.startswith("/api/") and not same(self.headers.get("X-Keepwarm-Key")):
-            return self.send(401, {"error": NEED_KEY})
+            return self.send(401, {"error": "need_key"})
         if path == "/api/state":
             return self.send(200, snapshot())
         if path in FILES:
@@ -460,7 +460,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():
             return self.send(403, {"error": "localhost only"})
         if not same(self.headers.get("X-Keepwarm-Key")):
-            return self.send(401, {"error": NEED_KEY})
+            return self.send(401, {"error": "need_key"})
         try:
             body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096)))
             assert isinstance(body, dict)

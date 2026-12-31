@@ -13,7 +13,7 @@ mkdir -p "$(dirname "$unit")"
 # or the tool list changes and the ping misses the cache.
 cat > "$unit" <<UNIT
 [Unit]
-Description=keepwarm: keep Claude Code prompt caches warm (http://localhost:$port)
+Description=keepwarm: keep Claude Code prompt caches warm (http://127.0.0.1:$port)
 
 [Service]
 WorkingDirectory=$dir

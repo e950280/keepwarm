@@ -207,8 +207,9 @@ def same(given):
     return hmac.compare_digest((given or "").encode(), KEY.encode())
 
 
-def proof(nonce):
-    return hmac.new(KEY.encode(), b"hello:" + nonce.encode(), "sha256").hexdigest()
+def proof(nonce, port):
+    """Tied to the real listening port, so a proof cannot be relayed from another port."""
+    return hmac.new(KEY.encode(), f"hello:{port}:{nonce}".encode(), "sha256").hexdigest()
 
 
 def is_ours(port):
@@ -217,7 +218,7 @@ def is_ours(port):
     for _ in range(20):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/hello?nonce={nonce}", timeout=3) as r:
-                return hmac.compare_digest(str(json.load(r).get("proof")), proof(nonce))
+                return hmac.compare_digest(str(json.load(r).get("proof")), proof(nonce, port))
         except (OSError, ValueError, AttributeError):
             time.sleep(0.25)
     return False
@@ -444,7 +445,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {"error": "localhost only"})
         if path == "/api/hello":                       # proves this is keepwarm without revealing the key
             nonce = (parse_qs(url.query).get("nonce") or [""])[0]
-            return self.send(200, {"proof": proof(nonce)}) if len(nonce) >= 16 else self.send(400, {"error": "bad request"})
+            return self.send(200, {"proof": proof(nonce, self.server.server_port)}) if len(nonce) >= 16 else self.send(400, {"error": "bad request"})
         if path.startswith("/api/") and not same(self.headers.get("X-Keepwarm-Key")):
             return self.send(401, {"error": NEED_KEY})
         if path == "/api/state":
@@ -480,7 +481,7 @@ if __name__ == "__main__":
     if args.url:
         if not is_ours(port):
             raise SystemExit(f"keepwarm is not answering on port {port}. Start it first.")
-        print(f"http://localhost:{port}/#{KEY}")      # after the #, so it is never sent or logged
+        print(f"http://127.0.0.1:{port}/#{KEY}")      # the address just checked; after the #, so never sent
         raise SystemExit
     load()
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)

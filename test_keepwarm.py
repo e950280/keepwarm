@@ -77,5 +77,6 @@ assert http("/api/state", X_Keepwarm_Key=K.KEY, Host="evil.example")[0] == 403
 assert http("/api/state", X_Keepwarm_Key=K.KEY)[0] == 200
 assert http("/api/service", on, X_Keepwarm_Key=K.KEY)[0] == 200 and K.state["enabled"]
 assert K.is_ours(web.server_port)
+port = web.server_port; relay = json.dumps(dict(proof=K.proof("n" * 32, port + 1))); assert K.proof("n" * 32, port) not in relay
 K.Handler.do_GET = lambda self: self.send(200, {"proof": "0" * 64}); assert not K.is_ours(web.server_port)
 print("ok")

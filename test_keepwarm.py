@@ -81,10 +81,16 @@ port = web.server_port; relay = json.dumps(dict(proof=K.proof("n" * 32, port + 1
 K.Handler.do_GET = lambda self: self.send(200, {"proof": "0" * 64}); assert not K.is_ours(web.server_port)
 # every message code the server can send has wording in each language of the page
 import re
-page, server = open(K.HERE + "/index.html").read(), open(K.HERE + "/keepwarm.py").read()
-blocks = dict(re.findall(r"^  (zh|en): \{(.*?)^  \},", page, re.S | re.M)); assert set(blocks) == {"zh", "en"}
-names = {k: set(re.findall(r"^    (\w+):", v, re.M)) for k, v in blocks.items()}
-assert names["zh"] == names["en"], names["zh"] ^ names["en"]
+page, words, server = (open(K.HERE + "/" + f).read() for f in ("index.html", "lang.js", "keepwarm.py"))
+listed = set(re.findall(r"^  '([\w-]+)': \[", words, re.M))
+blocks = dict(re.findall(r"^  '([\w-]+)': \{\n(.*?)^  \},", words, re.S | re.M)); assert set(blocks) == listed and len(listed) == 6
+keys = {k: re.findall(r"^    (\w+): (\([^)]*\) =>|\w+ =>)?", v, re.M) for k, v in blocks.items()}
+shape = lambda k: sorted((n, a.count(",") + bool(a)) for n, a in keys[k])
+for k in keys: assert shape(k) == shape("en"), (k, set(shape(k)) ^ set(shape("en")))
+names = {"en": {n for n, _ in keys["en"]}}
+for doc in ["README.md"] + [f"README.{k}.md" for k in ("zh-TW", "zh-CN", "ja", "ko", "es")]:
+    text = open(K.HERE + "/" + doc).read()
+    for link in re.findall(r"\]\(([^)#:]+)\)", text): assert os.path.exists(K.HERE + "/" + link), (doc, link)
 used = set(re.findall(r'note\([^,]+, "\w+", "(\w+)"', server)) | set(re.findall(r'"error": "(\w+)"', server)) | set(re.findall(r'code="(\w+)"', server)) | {"service_on", "service_off"}
 assert used <= names["en"], used - names["en"]
 wanted = set(re.findall(r'data-t="(\w+)"', page)) | set(re.findall(r"\bt\('(\w+)'", page)); assert wanted <= names["en"], wanted - names["en"]

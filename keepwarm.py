@@ -421,7 +421,7 @@ def act(path, body):
 
 
 FILES = {"/": ("index.html", "text/html"), "/tokens.css": ("tokens.css", "text/css"),
-         "/base.css": ("base.css", "text/css")}
+         "/base.css": ("base.css", "text/css"), "/lang.js": ("lang.js", "text/javascript")}
 
 
 class Handler(BaseHTTPRequestHandler):

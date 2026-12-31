@@ -15,7 +15,8 @@
 @import url("./base.css");
 .bar { border-bottom: 1px solid var(--color-ink); background: var(--color-paper); }
 .bar .container { display: flex; align-items: center; gap: var(--space-md); min-height: 72px; flex-wrap: wrap; padding-block: var(--space-xs); }
-.bar h1 { margin-right: auto; }
+.bar h1 { margin-right: auto; max-width: none; }
+:lang(ko) { word-break: keep-all; }
 main { display: grid; gap: var(--space-2xl); padding-block: var(--space-xl) var(--space-3xl); }
 section { min-width: 0; }
 .head { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-sm) var(--space-lg); margin-bottom: var(--space-md); }
@@ -83,7 +84,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 </head>
 <body>
 <header class="bar"><div class="container">
-  <select id="lang" name="lang" aria-label="語言 Language"><option value="zh">繁體中文</option><option value="en">English</option></select>
+  <select id="lang" name="lang" aria-label="Language"></select>
   <h1 data-t="title"></h1>
   <span id="err" class="error" role="alert"></span>
   <span id="svc" class="tag" data-t="loading"></span>
@@ -110,7 +111,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; }
     <div class="head"><div><h2 id="h-when" data-t="when_h"></h2>
       <p class="sub" data-t="when_p"></p></div>
       <label><span data-t="model"></span> <select id="m" name="model"></select></label>
-      <label>context <select id="c" name="context"><option value="50000">50k</option><option value="100000">100k</option><option value="150000" selected>150k</option><option value="300000">300k</option><option value="500000">500k</option></select></label>
+      <label><span data-t="context"></span> <select id="c" name="context"><option value="50000">50k</option><option value="100000">100k</option><option value="150000" selected>150k</option><option value="300000">300k</option><option value="500000">500k</option></select></label>
       <label><span data-t="autostop"></span> <input id="cap" name="cap" type="number" min="1" max="240" inputmode="numeric"> <span data-t="hours"></span></label>
       <label><span data-t="range"></span> <select id="range" name="range"><option value="48" data-t="d2"></option><option value="96" data-t="d4"></option><option value="240" data-t="d10"></option></select></label></div>
     <p class="verdict" id="verdict" aria-live="polite"></p>
@@ -131,6 +132,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; }
   </section>
 </main>
 
+<script src="lang.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -150,235 +152,16 @@ function s(tag, attrs, text) {
   if (text != null) e.textContent = text;
   return e;
 }
-const TEXT = {
-  zh: {
-    title: 'keepwarm 快取保溫',
-    loading: '讀取中',
-    start: '啟動服務',
-    stop: '停止服務',
-    running: '服務執行中',
-    not_running: '服務未啟動',
-    reg_h: '已註冊的 session',
-    reg_p: '服務啟動時，每個 session 在上次請求後 55 分鐘 ping 一次。你一回來用，就重新計時。',
-    reg_empty: '還沒有註冊任何 session。從下面的清單選一個。',
-    log_h: '最近紀錄',
-    log_empty: '還沒有紀錄',
-    pick_h: '選 session 註冊',
-    pick_p: '快取已過期的也能先註冊，等你下次用過才開始保溫，不會為它重建快取。',
-    pick_none: '沒有符合條件的 session。清掉搜尋或取消勾選再看。',
-    pick_empty: '這台電腦上還沒有 Claude Code session。',
-    warm_only: '只看快取還在的',
-    search: '搜尋',
-    model: '模型',
-    autostop: '自動停止',
-    hours: '小時',
-    range: '範圍',
-    d2: '2 天',
-    d4: '4 天',
-    d10: '10 天',
-    numbers: '看數字表',
-    when_h: '什麼時候值得啟動',
-    when_p: '橫軸是離開多久才回來，縱軸是這段期間加上回來第一句的總成本。',
-    model_h: '不同模型的差別',
-    model_p: '高於 0% 代表 ping 比較省。打平點由「重建快取的價格是讀取的幾倍」決定。',
-    foot: '成本用 API 牌價換算。訂閱額度怎麼折算快取讀寫，官方沒有公布，請把打平點當參考。建議停止時間是用作者 12 週內約 200 次離開紀錄模擬的，你的習慣可能不同：倍率 40 和 80 的最佳點都約 19 小時，倍率 20 約 4 小時；倍率 80 在 16 到 36 小時的差距很小，所以取 24。估算假設過期後仍有 10.5% 命中，第一次 ping 多寫 4,000 tokens。',
-    warm: '保溫中',
-    cold: '等你下次使用',
-    capped: '快到上限，不再 ping',
-    stopped: '已停止',
-    short_ttl: '快取只有 5 分鐘，不適合',
-    unknown_model: '不認得的模型，不 ping',
-    pinging: 'ping 中',
-    paused: '尚未保溫，請按啟動服務',
-    row_info: (m, c, live) => `${m}，${c} context${live ? '，視窗開著' : ''}`,
-    left_head: '快取剩餘',
-    status: '狀態',
-    stops: '停止於',
-    limit: n => `上限 ${n} 小時`,
-    pings: 'ping 次數',
-    spent: '花費',
-    saved: '已避免重建',
-    actions: '動作',
-    test: '測試 ping',
-    test_ok: '立刻送一次，確認能命中',
-    test_no: '快取不在，ping 會整份重寫',
-    unregister: '取消註冊',
-    register: '註冊',
-    last_used: '上次使用',
-    cache: '快取',
-    keep_for: '最多保溫多久',
-    cap_label: title => `${title} 的保溫上限小時`,
-    is_warm: '快取還在',
-    is_5m: '只有 5 分鐘快取',
-    expired: '已過期',
-    top10: '只看前 10 個',
-    show_all: n => `顯示全部 ${n} 個`,
-    ago: d => d + '前',
-    later: d => d + '後',
-    cache_expired: '快取已過期',
-    left: (m, next) => `剩 ${m} 分` + (next == null ? '' : `，${next} 分後 ping`),
-    at_limit: '已到上限',
-    min: n => n + ' 分',
-    hour: n => n + ' 小時',
-    day: n => n + ' 天',
-    h1m3: '1 小時 3 分',
-    away: d => '離開 ' + d,
-    away_col: '離開多久',
-    even: d => '打平 ' + d,
-    verdict: (h, cap, loss) => `離開 1 到 ${h} 小時內會回來，就值得保溫。超過 ${h} 小時，不 ping 比較省。設 ${cap} 小時自動停，猜錯時最多多花 ${loss}。`,
-    line_cap: n => `ping 到 ${n} 小時自動停`,
-    line_keep: '一直 ping',
-    line_none: '不 ping',
-    chart1: '離開時間與總成本的折線圖',
-    chart2: '不同模型離開時間與節省比例的折線圖',
-    g80: '80 倍：Fable 5.1、5.2',
-    g40: '40 倍：Opus、Sonnet 5.5、5.6',
-    g20: '20 倍：Opus 5、4.8、Sonnet 5、Haiku 5.5',
-    s80: 'Fable 5.x',
-    s40: 'Opus／Sonnet 5.5+',
-    s20: '較舊模型與 Haiku',
-    read_price: '讀取 $/MTok',
-    write_price: '寫入 $/MTok',
-    ratio: '倍率',
-    times: n => n + ' 倍',
-    rebuild: c => `重建一次（${c}）`,
-    per_ping: '每次 ping',
-    even_col: '打平',
-    suggested: '建議停止',
-    colon: '：',
-    service_on: '服務已啟動',
-    service_off: '服務已停止',
-    back_warm: a => `你回來了，快取還在（離開 ${a.hours} 小時）`,
-    back_cold: '你回來了，但這次沒有命中快取',
-    tool: '模型在 ping 時想使用工具，已停止保溫',
-    ping_failed: a => `ping 失敗：${a.error}`,
-    failed3: a => `連續失敗 3 次：${a.error}`,
-    miss: a => `只命中 ${num(a.read)} / ${num(a.ctx)} tokens，已停止以免每次重寫`,
-    hit: a => `命中 ${num(a.read)}，寫入 ${num(a.write)} tokens`,
-    offline: '連不到 keepwarm，請確認程式還在執行',
-    need_key: '這個瀏覽器還沒有授權。在主機上執行 python3 keepwarm.py --url，打開它印出的網址',
-    bad_register: '找不到這個 session，或時數不在 1 到 240 之間',
-    not_registered: '這個 session 沒有註冊',
-    cache_gone: '快取已經過期，現在 ping 會整份重寫',
-  },
-  en: {
-    title: 'keepwarm',
-    loading: 'Loading',
-    start: 'Start service',
-    stop: 'Stop service',
-    running: 'Service running',
-    not_running: 'Service off',
-    reg_h: 'Registered sessions',
-    reg_p: 'While the service runs, each session gets a ping 55 minutes after its last request. Using the session restarts the clock.',
-    reg_empty: 'No session is registered yet. Pick one from the list below.',
-    log_h: 'Recent activity',
-    log_empty: 'Nothing yet',
-    pick_h: 'Register a session',
-    pick_p: 'You can register a session whose cache has expired. It is kept warm from your next use; keepwarm never rebuilds a cache.',
-    pick_none: 'No session matches. Clear the search or untick the box.',
-    pick_empty: 'There are no Claude Code sessions on this computer yet.',
-    warm_only: 'Only with a live cache',
-    search: 'Search',
-    model: 'Model',
-    autostop: 'Stop after',
-    hours: 'hours',
-    range: 'Range',
-    d2: '2 days',
-    d4: '4 days',
-    d10: '10 days',
-    numbers: 'Show the numbers',
-    when_h: 'When it pays off',
-    when_p: 'Across: how long you are away. Up: total cost of that time plus your first message back.',
-    model_h: 'How models differ',
-    model_p: 'Above 0%, pinging is cheaper. The break-even point depends on how many times a cache read a rebuild costs.',
-    foot: 'Costs use API list prices. How cache reads and writes count toward subscription limits is not published, so treat the break-even point as a guide. The suggested stop times come from a simulation on about 200 of the author’s own breaks over 12 weeks, and your habits may differ: the best point was about 19 hours at 40 and 80 times and about 4 hours at 20 times; at 80 times anything from 16 to 36 hours was close, so 24 is used. The model assumes 10.5% still hits after expiry and that the first ping writes 4,000 extra tokens.',
-    warm: 'Keeping warm',
-    cold: 'Waiting for your next use',
-    capped: 'Near the limit, no more pings',
-    stopped: 'Stopped',
-    short_ttl: '5-minute cache, not suitable',
-    unknown_model: 'Unknown model, no pings',
-    pinging: 'Pinging',
-    paused: 'Not warming: start the service',
-    row_info: (m, c, live) => `${m}, ${c} context${live ? ', window open' : ''}`,
-    left_head: 'Cache left',
-    status: 'Status',
-    stops: 'Stops',
-    limit: n => `limit ${n} h`,
-    pings: 'Pings',
-    spent: 'Spent',
-    saved: 'Rebuilds avoided',
-    actions: 'Actions',
-    test: 'Test ping',
-    test_ok: 'Send one now to check that it hits',
-    test_no: 'The cache is gone: a ping would rewrite all of it',
-    unregister: 'Remove',
-    register: 'Register',
-    last_used: 'Last used',
-    cache: 'Cache',
-    keep_for: 'Keep warm for up to',
-    cap_label: title => `Hour limit for ${title}`,
-    is_warm: 'Live',
-    is_5m: '5-minute cache only',
-    expired: 'Expired',
-    top10: 'Show the first 10',
-    show_all: n => `Show all ${n}`,
-    ago: d => d + ' ago',
-    later: d => 'in ' + d,
-    cache_expired: 'Cache expired',
-    left: (m, next) => `${m} min left` + (next == null ? '' : `, ping in ${next} min`),
-    at_limit: 'Limit reached',
-    min: n => n + ' min',
-    hour: n => n + ' h',
-    day: n => n + (Number(n) === 1 ? ' day' : ' days'),
-    h1m3: '1 h 3 min',
-    away: d => 'Away ' + d,
-    away_col: 'Time away',
-    even: d => 'Break-even ' + d,
-    verdict: (h, cap, loss) => `Worth it if you come back within 1 to ${h} hours. After ${h} hours, not pinging is cheaper. If pings stop after ${cap} hours, a wrong guess costs at most ${loss} extra.`,
-    line_cap: n => `Ping, stop after ${n} h`,
-    line_keep: 'Keep pinging',
-    line_none: 'No pings',
-    chart1: 'Line chart of total cost by time away',
-    chart2: 'Line chart of the share saved by time away, per model group',
-    g80: '80 times: Fable 5.1, 5.2',
-    g40: '40 times: Opus and Sonnet 5.5, 5.6',
-    g20: '20 times: Opus 5, 4.8, Sonnet 5, Haiku 5.5',
-    s80: 'Fable 5.x',
-    s40: 'Opus/Sonnet 5.5+',
-    s20: 'Older and Haiku',
-    read_price: 'Read $/MTok',
-    write_price: 'Write $/MTok',
-    ratio: 'Ratio',
-    times: n => n + '×',
-    rebuild: c => `One rebuild (${c})`,
-    per_ping: 'One ping',
-    even_col: 'Break-even',
-    suggested: 'Suggested stop',
-    colon: ': ',
-    service_on: 'Service started',
-    service_off: 'Service stopped',
-    back_warm: a => `You came back and the cache was still live (away ${a.hours} h)`,
-    back_cold: 'You came back, but this time the cache missed',
-    tool: 'The model tried to use a tool during a ping, so warming stopped',
-    ping_failed: a => `Ping failed: ${a.error}`,
-    failed3: a => `Failed 3 times in a row: ${a.error}`,
-    miss: a => `Only ${num(a.read)} of ${num(a.ctx)} tokens hit. Stopped, so it does not rewrite the cache each time`,
-    hit: a => `Hit ${num(a.read)}, wrote ${num(a.write)} tokens`,
-    offline: 'Cannot reach keepwarm. Check that it is still running',
-    need_key: 'This browser is not authorised yet. On the host, run python3 keepwarm.py --url and open the link it prints',
-    bad_register: 'Session not found, or the hours are not between 1 and 240',
-    not_registered: 'This session is not registered',
-    cache_gone: 'The cache has expired: a ping now would rewrite all of it',
-  },
-};
-const num = n => Number(n).toLocaleString('en-US');
 let lang = localStorage.getItem('keepwarm-lang');
-if (!TEXT[lang]) lang = /^zh/i.test(navigator.language) ? 'zh' : 'en';
+if (!LANGS[lang]) {
+  const b = navigator.language.toLowerCase();
+  lang = /^zh-(cn|sg|hans)/.test(b) ? 'zh-CN' : LANGS[b.slice(0, 2)] ? b.slice(0, 2) : 'en';
+}
+for (const [code, [name]] of Object.entries(LANGS)) $('lang').append(h('option', { value: code }, name));
 const t = (key, ...a) => { const v = TEXT[lang][key]; return v === undefined ? key : typeof v === 'function' ? v(...a) : v; };
 const message = m => typeof m === 'string' ? m : m.text || t(m.code, m.args || {});   // older logs hold plain text
 function speak() {
-  document.documentElement.lang = lang === 'zh' ? 'zh-Hant-TW' : 'en';
+  document.documentElement.lang = LANGS[lang][1];
   $('lang').value = lang;
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
 }
@@ -437,7 +220,7 @@ function render() {
   redraw('log', S.log, () => {
     const f = document.createDocumentFragment();
     const names = Object.fromEntries(S.sessions.map(x => [x.id, x.title]));
-    for (const l of S.log) f.append(h('li', {}, h('time', {}, new Date(l.t * 1000).toLocaleString(lang === 'zh' ? 'zh-TW' : 'en-GB', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })), h('span', {}, (names[l.id] ? names[l.id] + t('colon') : '') + message(l))));
+    for (const l of S.log) f.append(h('li', {}, h('time', {}, new Date(l.t * 1000).toLocaleString(LANGS[lang][2], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })), h('span', {}, (names[l.id] ? names[l.id] + t('colon') : '') + message(l))));
     if (!S.log.length) f.append(h('li', {}, t('log_empty')));
     return f;
   });
@@ -461,7 +244,7 @@ function regTable(rows) {
         h('button', { type: 'button', disabled: !canPing, title: t(canPing ? 'test_ok' : 'test_no'), onclick: () => send('/api/ping', { id: x.id }) }, t('test')),
         h('button', { type: 'button', onclick: () => send('/api/unregister', { id: x.id }) }, t('unregister'))))));
   }
-  return h('table', { class: 'restack' }, h('thead', {}, h('tr', {}, ...['session', t('status'), t('left_head'), t('stops')].map(x => h('th', {}, x)), ...[t('pings'), t('spent'), t('saved')].map(x => h('th', { class: 'r' }, x)), h('th', {}, h('span', { class: 'visually-hidden' }, t('actions'))))), body);
+  return h('table', { class: 'restack' }, h('thead', {}, h('tr', {}, ...[t('session'), t('status'), t('left_head'), t('stops')].map(x => h('th', {}, x)), ...[t('pings'), t('spent'), t('saved')].map(x => h('th', { class: 'r' }, x)), h('th', {}, h('span', { class: 'visually-hidden' }, t('actions'))))), body);
 }
 function pickTable(rows) {
   if (!rows.length) return h('p', { class: 'empty' }, t(S.sessions.length ? 'pick_none' : 'pick_empty'));
@@ -470,14 +253,14 @@ function pickTable(rows) {
     const input = h('input', { type: 'number', name: 'hours', min: 1, max: 240, inputmode: 'numeric', value: hours[x.id] ?? x.cap ?? 4, 'aria-label': t('cap_label', x.title), oninput: e => { hours[x.id] = e.target.value; } });
     body.append(h('tr', {},
       h('td', { class: 'wide' }, h('span', { class: 'name' }, x.title), h('span', { class: 'small' }, x.cwd || '')),
-      h('td', {}, x.name), h('td', { class: 'r', 'data-l': 'context' }, k(x.ctx)),
+      h('td', {}, x.name), h('td', { class: 'r', 'data-l': t('context') }, k(x.ctx)),
       h('td', { 'data-l': t('last_used') }, t('ago', dur(now() - x.start))),
       h('td', {}, h('span', { class: 'tag' + (isWarm(x) ? ' in' : '') }, t(isWarm(x) ? 'is_warm' : x.ttl === '5m' ? 'is_5m' : 'expired'))),
       h('td', { class: 'wide' }, h('div', { class: 'acts' }, h('label', {}, input, t('hours')),
         h('button', { type: 'button', disabled: !x.cap, onclick: () => { if (input.reportValidity()) send('/api/register', { id: x.id, hours: Number(input.value) }); } }, t('register'))))));
   }
   const f = document.createDocumentFragment();
-  f.append(h('table', { class: 'restack' }, h('thead', {}, h('tr', {}, h('th', {}, 'session'), h('th', {}, t('model')), h('th', { class: 'r' }, 'context'), h('th', {}, t('last_used')), h('th', {}, t('cache')), h('th', { class: 'r' }, t('keep_for')))), body));
+  f.append(h('table', { class: 'restack' }, h('thead', {}, h('tr', {}, h('th', {}, t('session')), h('th', {}, t('model')), h('th', { class: 'r' }, t('context')), h('th', {}, t('last_used')), h('th', {}, t('cache')), h('th', { class: 'r' }, t('keep_for')))), body));
   if (rows.length > 10) f.append(h('p', { class: 'sub' }, h('button', { type: 'button', onclick: () => { showAll = !showAll; render(); } }, showAll ? t('top10') : t('show_all', rows.length))));
   return f;
 }

@@ -13,10 +13,14 @@
   --color-rule: oklch(89% 0.004 100); --color-rule-2: oklch(93.5% 0.003 100);
   --color-accent: oklch(50% 0.095 188); --color-accent-ink: oklch(99.5% 0.003 100); --color-accent-soft: oklch(93% 0.05 190); --color-accent-soft-ink: oklch(27% 0.045 190);
   --color-focus: oklch(50% 0.095 188);
-  --font-display: "Epilogue", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", ui-sans-serif, system-ui, sans-serif; --font-body: var(--font-display);
+  --font-display: "Epilogue", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", ui-sans-serif, system-ui, sans-serif; --font-body: var(--font-display);
   --font-outlier: "IBM Plex Mono", ui-monospace, monospace;
   --series-keep: #257de0; --series-none: #f47230; --series-cap: #00b894; --ratio-20: #ec4647; --ratio-40: #6a4ce2; --ratio-80: #008a17;
   --radius-control: 10px; --radius-card: 12px; --radius-pill: 999px; --rule-hair: 1px;
   --shadow-card: 0 20px 40px oklch(20% 0 0 / 0.16);
   --tracking-display: 0; --display-weight: 700;
 }
+/* the same character is drawn differently in each of these languages */
+:root:lang(zh-Hans) { --font-display: "Epilogue", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif; }
+:root:lang(ja) { --font-display: "Epilogue", "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic UI", ui-sans-serif, system-ui, sans-serif; }
+:root:lang(ko) { --font-display: "Epilogue", "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", ui-sans-serif, system-ui, sans-serif; }

@@ -21,6 +21,10 @@ COOKIE = "keepwarm"
 NEED_KEY = "這個瀏覽器還沒有授權。在主機上執行 python3 keepwarm.py --url，打開它印出的網址"
 UUID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 PROMPT = "Keep-alive ping. Reply with exactly: OK. Do not call any tool."
+# A resumed session may hold text that asks for tool calls, and nobody is watching a ping. Block every
+# tool with a hook: unlike removing tools, that leaves the tool list, and so the cached prefix, unchanged.
+NO_TOOLS = json.dumps({"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
+    {"type": "command", "command": "echo 'keepwarm: tools are blocked during a ping' >&2; exit 2"}]}]}})
 
 TTL = 3600            # one-hour cache, counted from the START of a request
 PING_AT = 55 * 60     # ping this long after the last request started
@@ -263,17 +267,19 @@ def ping(sid):
         env = {k: v for k, v in os.environ.items()
                if k == "CLAUDE_CONFIG_DIR" or not (k.startswith("CLAUDE") or k in ("AI_AGENT", "ANTHROPIC_API_KEY"))}
         cmd = [binary(info["version"]), "-p", PROMPT, "--resume", sid, "--fork-session",
-               "--no-session-persistence", "--model", info["model"], "--max-turns", "1", "--output-format", "json"]
+               "--no-session-persistence", "--model", info["model"], "--max-turns", "1", "--output-format", "json",
+               "--settings", NO_TOOLS, "--permission-mode", "dontAsk"]
         if info["effort"]:
             cmd += ["--effort", info["effort"]]
-        error, u = None, {}
+        error, u, tool = None, {}, False
         try:
             p = subprocess.run(cmd, cwd=info["cwd"], env=env, stdin=subprocess.DEVNULL,
                                capture_output=True, text=True, timeout=180)
             d = json.loads(p.stdout)
             d = d[-1] if isinstance(d, list) else d
             u = d.get("usage") or {}
-            if d.get("is_error"):
+            tool = d.get("subtype") == "error_max_turns" or bool(d.get("permission_denials"))
+            if d.get("is_error") and not tool:
                 error = str(d.get("result") or d.get("subtype"))[:200]
         except subprocess.TimeoutExpired:
             error = "180 秒沒有回應"
@@ -292,7 +298,10 @@ def ping(sid):
                 r["write"] += write
                 if pr:                                # output price = 5x input = 2.5x the 1h write price
                     r["cost"] += (read * pr[0] + write * pr[1] + (u.get("output_tokens") or 0) * pr[1] * 2.5) / 1e6
-            if error and not read:
+            if tool:                                  # the only way to need a second turn is a tool call
+                r["stop"] = "模型在 ping 時想使用工具，已擋下並停止"
+                note(sid, "warn", r["stop"])
+            elif error and not read:
                 r["fails"] += 1
                 note(sid, "warn", f"ping 失敗：{error}")
                 if r["fails"] >= 3:

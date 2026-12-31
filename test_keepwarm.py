@@ -39,8 +39,15 @@ turn(time.time() - 1, 100_000, 500); assert ph() == "warm" and R()["since"] == 0
 reply(is_error=True, result="usage limit reached")
 for k in range(3): K.ping(SID)
 assert R()["stop"] and "usage limit" in R()["stop"]
-# hour cap, expiry, 5-minute cache, compaction
+# a tool call during a ping stops the session, and every ping carries the block
+turn(time.time() - .5, 100_000, 500); assert ph() == "warm"
+reply(subtype="error_max_turns", is_error=True, usage=dict(cache_read_input_tokens=100_502, output_tokens=40))
+K.ping(SID); assert "工具" in R()["stop"] and ph() == "stopped"
 turn(time.time(), 100_000, 500); assert ph() == "warm"
+open(fake, "w").write(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > {tmp}/args\necho '{{}}'\n"); K.ping(SID)
+args = open(tmp + "/args").read().split("\n"); assert K.NO_TOOLS in args and args[args.index("--permission-mode") + 1] == "dontAsk"
+# hour cap, expiry, 5-minute cache, compaction
+turn(time.time() + .5, 100_000, 500); assert ph() == "warm"
 R()["hours"] = 0.5; assert ph() == "capped"
 R()["hours"] = 8; R()["warm"] -= 3600; assert ph() == "cold"
 turn(time.time() + 1, 100_000, 500, ttl="5m"); assert ph() == "short_ttl"

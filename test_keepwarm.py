@@ -52,4 +52,25 @@ turn(t0, 90_000, 10_000); ph(); R()["since"] = 2; s0 = R()["saved"]
 turn(t0 + 7200, 100_000, 300); ph(); assert abs(R()["saved"] - s0 - 100_002 * .895 * 7.8 / 1e6) < 1e-6
 before = open(T).read(); reply(usage=dict(cache_read_input_tokens=100_302)); K.ping(SID); assert open(T).read() == before
 assert K.act("/api/unregister", dict(id=SID))[0] == 200 and not K.state["sessions"]
+# web access: nothing without the key, for reads and writes alike
+import threading, urllib.error, urllib.request as U
+K.KEY = K.key(); assert K.key() == K.KEY and stat.S_IMODE(os.stat(K.KEY_FILE).st_mode) == 0o600
+web = K.ThreadingHTTPServer(("127.0.0.1", 0), K.Handler); threading.Thread(target=web.serve_forever, daemon=True).start()
+class Stay(U.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None
+def http(path, body=None, **head):
+    q = U.Request(f"http://127.0.0.1:{web.server_port}{path}", body, {k.replace("_", "-"): v for k, v in head.items()})
+    try: r = U.build_opener(Stay).open(q)
+    except urllib.error.HTTPError as e: r = e
+    return r.status, r.headers.get("Set-Cookie") or "", r.read().decode()
+good, on = "keepwarm=" + K.KEY, b'{"enabled": true}'
+for path in ("/", "/api/state", "/tokens.css", "/?key=wrong"):
+    code, cookie, text = http(path); assert code == 401 and not cookie and K.KEY not in text
+assert http("/api/state", Cookie="keepwarm=wrong")[0] == 401
+assert http("/api/service", on, X_Keepwarm="1")[0] == 401 and not K.state["enabled"]
+assert http("/api/service", on, Cookie=good)[0] == 403 and not K.state["enabled"]
+assert http("/api/state", Cookie=good, Host="evil.example")[0] == 403
+code, cookie, _ = http("/?key=" + K.KEY); assert code == 303 and "HttpOnly; SameSite=Strict" in cookie
+assert http("/api/state", Cookie=good)[0] == 200 and K.KEY not in http("/", Cookie=good)[2]
+assert http("/api/service", on, Cookie=good, X_Keepwarm="1")[0] == 200 and K.state["enabled"]
 print("ok")

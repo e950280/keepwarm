@@ -28,5 +28,6 @@ UNIT
 systemctl --user daemon-reload
 systemctl --user enable keepwarm
 systemctl --user restart keepwarm
-echo "Open http://localhost:$port"
+echo "Open this private link once in your browser:"
+python3 -B "$dir/keepwarm.py" --url --port "$port"
 echo "To start at boot without logging in: loginctl enable-linger"

@@ -15,13 +15,16 @@
 ## 使用
 
 ```bash
-python3 keepwarm.py          # 打開 http://localhost:8787
+python3 keepwarm.py          # 啟動，預設 port 8787
+python3 keepwarm.py --url    # 另開終端機，印出開啟頁面用的私人網址
 ./install.sh                 # Linux：裝成開機自動啟動的 systemd 使用者服務
 ```
 
 1. 在「選 session 註冊」選一個，設定最多保溫幾小時。
 2. 按右上角「啟動服務」。沒按之前不會送出任何 ping。
 3. 按「測試 ping」可以立刻確認能不能命中。
+
+私人網址只要在每個瀏覽器打開一次，之後直接開 http://localhost:8787 即可。金鑰存在 `secret` 檔，只有你的帳號能讀，請勿分享。
 
 程式只在 `127.0.0.1` 開放。要從別台電腦看，用 `ssh -L 8787:localhost:8787 <主機>`。
 
